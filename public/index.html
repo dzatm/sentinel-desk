@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sentinel Desk — Audit Log</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background:#0b0e14; color:#d6deeb; margin:0; padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:#7f8ea3; font-size:13px; margin-bottom:20px; }
+  .card { background:#11161f; border:1px solid #1e2635; border-radius:8px; padding:14px 16px; margin-bottom:12px; }
+  .run { border-left:4px solid #4f7cff; }
+  .trade { border-left:4px solid #2ecc71; }
+  .sell { border-left:4px solid #e67e22; }
+  .score { border-left:4px solid #57606f; }
+  .err { border-left:4px solid #e74c3c; }
+  .t { color:#7f8ea3; font-size:12px; }
+  .big { font-size:15px; font-weight:700; }
+  .rule { font-size:12.5px; color:#a9b7cc; margin:2px 0 2px 14px; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; background:#1e2635; color:#9fd0ff; }
+  .ok { color:#2ecc71; } .no { color:#8a97a8; }
+  pre { white-space:pre-wrap; word-break:break-word; font-size:12px; color:#8a97a8; }
+</style>
+</head>
+<body>
+<h1>🛡 Sentinel Desk — Audit Log</h1>
+<div class="sub">Every decision the agent made, with the data and rules behind it. Paper trading only — no wallets, no real funds.</div>
+<div id="summary" class="card">Loading…</div>
+<div id="events"></div>
+<script>
+async function main() {
+  const text = await (await fetch("/audit.jsonl")).text();
+  const entries = text.split("\n").filter(Boolean).map(l => JSON.parse(l));
+  const trades = entries.filter(e => e.type === "paper_trade");
+  const last = [...entries].reverse().find(e => e.type === "run_completed");
+  document.getElementById("summary").innerHTML =
+    `<span class="big">${entries.length} events · ${trades.length} paper trades</span>` +
+    (last ? `<div>Latest equity: <b>$${last.portfolio.equityUsd}</b> (P&L $${last.portfolio.totalPnlUsd}) · ${last.portfolio.openPositions} open positions</div>` : "");
+  const html = entries.map(e => {
+    const when = e.ts.replace("T"," ").slice(0,19);
+    if (e.type === "run_started") return `<div class="card run"><span class="t">${when}</span> <span class="big">▶ Run ${e.run} started</span> <span class="pill">threshold ${e.scoreThreshold}</span> <span class="pill">Trading API key: ${e.tradingApiKeyConfigured ? "yes" : "no (public fallback)"}</span></div>`;
+    if (e.type === "score_evaluation") return `<div class="card score"><span class="t">${when}</span> <b>${e.pair}</b> — score <b>${e.total}/${e.maxTotal}</b> → <span class="${e.decision==="ELIGIBLE"?"ok":"no"}">${e.decision}</span>` + e.rules.map(r => `<div class="rule">· ${r.rule} ${r.score}/${r.maxScore} — ${r.reason}</div>`).join("") + `</div>`;
+    if (e.type === "paper_trade") return `<div class="card ${e.action==="SELL"?"sell":"trade"}"><span class="t">${when}</span> <span class="big">PAPER ${e.action} ${e.pair}</span><div>${e.reason}</div><pre>${JSON.stringify(e.fill, null, 2)}</pre></div>`;
+    if (e.type === "position_review") return `<div class="card"><span class="t">${when}</span> hold #${e.positionId} ${e.pair || ""} — ${e.reason}</div>`;
+    if (e.type === "run_completed") return `<div class="card run"><span class="t">${when}</span> <span class="big">■ Run ${e.run} done</span> equity $${e.portfolio.equityUsd} (P&L $${e.portfolio.totalPnlUsd})</div>`;
+    if (e.type === "error") return `<div class="card err"><span class="t">${when}</span> ✗ ${e.message}</div>`;
+    return "";
+  }).join("");
+  document.getElementById("events").innerHTML = html || "<div class='card'>No events yet — run <code>npm start</code>.</div>";
+}
+main();
+</script>
+</body>
+</html>

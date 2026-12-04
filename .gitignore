@@ -1,0 +1,7 @@
+node_modules/
+.env
+*.log
+.DS_Store
+# Runtime portfolio state is regenerated on every run.
+# data/audit.jsonl is committed on purpose: it is the demo audit trail.
+data/portfolio.json
